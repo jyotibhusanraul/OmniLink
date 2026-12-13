@@ -1,0 +1,20 @@
+{
+  "name": "omnilink-pc",
+  "version": "1.0.0",
+  "description": "OmniLink PC - Remote Desktop, Trackpad/Keyboard, Phone Cast Receiver, Virtual Gamepad & File Sync for Windows",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "cmd /c \"set ELECTRON_RUN_AS_NODE=&& electron .\"",
+    "test": "node tests/protocol.test.js"
+  },
+  "author": "OmniLink",
+  "license": "MIT",
+  "dependencies": {
+    "koffi": "^3.5.0",
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}

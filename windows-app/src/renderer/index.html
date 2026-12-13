@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniLink PC — Remote Access, Cast & Controller Hub</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">OL</div>
+        <div>
+          <div class="brand-title">OmniLink PC</div>
+          <div class="brand-sub" id="hostNameBadge">Windows Host</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn active" data-tab="dashboard">Dashboard &amp; Pairing</button>
+        <button class="nav-btn" data-tab="cast">Phone Cast (Mirror)</button>
+        <button class="nav-btn" data-tab="audio">Phone Mic &amp; Audio</button>
+        <button class="nav-btn" data-tab="apps">App Launcher Dock</button>
+        <button class="nav-btn" data-tab="gamepad">Virtual Gamepad</button>
+        <button class="nav-btn" data-tab="files">Files &amp; Clipboard</button>
+        <button class="nav-btn" data-tab="settings">Settings &amp; Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-pill" id="connectionPill">
+          <span class="dot offline" id="connectionDot"></span>
+          <span id="connectionText">Waiting for Phone...</span>
+        </div>
+        <div class="mini-meta" id="portMeta">WS :9876 · UDP :9877</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- DASHBOARD TAB -->
+      <section class="tab-panel active" id="tab-dashboard">
+        <header class="panel-header">
+          <div>
+            <h1>Connect &amp; Pair Mobile</h1>
+            <p>Scan QR code in OmniLink Android over Wi-Fi/Hotspot, or plug in USB for instant ADB tunnel.</p>
+          </div>
+          <div class="header-actions">
+            <span class="badge" id="firewallBadge">Firewall: Checking...</span>
+            <button class="btn secondary" id="btnPushApkUpdate">Push App Update</button>
+            <button class="btn secondary" id="btnFirewall">Allow Firewall (:9876 &amp; :9877)</button>
+            <button class="btn primary" id="btnSetupAdb">Refresh USB (ADB)</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card pairing-card">
+            <div class="card-title">QR Code &amp; Security PIN</div>
+            <div class="pairing-body">
+              <div class="qr-box">
+                <img id="qrImage" alt="Pairing QR Code" />
+              </div>
+              <div class="pin-panel">
+                <div class="pin-label">6-Digit Pairing PIN</div>
+                <div class="pin-value" id="pinValue">------</div>
+                <div class="primary-ip-pill" id="primaryIpPill">Primary IP: detecting...</div>
+                <div class="pin-actions">
+                  <button class="btn secondary small" id="btnRotatePin">New PIN</button>
+                  <label class="toggle-row">
+                    <input type="checkbox" id="chkPinRequired" checked />
+                    <span>Require PIN</span>
+                  </label>
+                </div>
+                <div class="hint">
+                  Use <strong>Wi-Fi</strong>, <strong>Mobile Hotspot</strong>, <strong>USB Tethering</strong>, or <strong>USB Cable (ADB)</strong>.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Available Network Addresses</div>
+            <div id="interfacesList" class="list-stack"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">USB Cable Devices (ADB Tunnel)</div>
+            <div id="adbStatusInfo" class="sub-banner">Checking ADB...</div>
+            <div id="adbDevicesList" class="list-stack"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Connected Mobile Devices</div>
+            <div id="clientsList" class="list-stack">
+              <div class="empty-state">No mobile device connected yet.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PHONE CAST TAB -->
+      <section class="tab-panel" id="tab-cast">
+        <header class="panel-header">
+          <div>
+            <h1>Phone Screen Cast (Android → Windows)</h1>
+            <p>Start "Cast Phone to PC" in the Android app. Control via ADB when USB is connected.</p>
+          </div>
+          <div class="header-actions">
+            <span class="hud-badge" id="castHud">Idle · 0 FPS</span>
+            <button class="btn secondary" id="btnCastRotate">Rotate</button>
+            <button class="btn secondary" id="btnCastFullscreen">Fullscreen</button>
+            <button class="btn secondary" id="btnCastScreenshot">Screenshot</button>
+            <button class="btn danger-outline" id="btnCastRecord">Record WebM</button>
+            <button class="btn secondary" id="btnOpenCastDir">Open Folder</button>
+          </div>
+        </header>
+
+        <div class="cast-layout">
+          <div class="cast-stage" id="castStage" tabindex="0">
+            <canvas id="castCanvas"></canvas>
+            <div class="cast-placeholder" id="castPlaceholder">
+              <div class="placeholder-icon">📱 → 🖥️</div>
+              <h3>Ready for Phone Screen Cast</h3>
+              <p>Open <strong>OmniLink Mobile</strong> on your Android phone and tap <strong>Cast Phone</strong>.</p>
+            </div>
+          </div>
+
+          <aside class="cast-controls card" style="overflow-y:auto;">
+            <div class="card-title">Sound Output Targets</div>
+            <label class="toggle-row" style="margin-bottom:6px;">
+              <input type="checkbox" id="chkCastPhoneSound" checked />
+              <span>📱 Phone Sound (On/Off)</span>
+            </label>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label>Phone Volume: <span id="lblPhoneVol">70%</span></label>
+              <input type="range" id="rngPhoneVol" min="0" max="100" value="70" style="width:100%" />
+            </div>
+            <label class="toggle-row" style="margin-bottom:6px;">
+              <input type="checkbox" id="chkCastWindowsDevice" checked />
+              <span>💻 Windows Device (PC Speakers)</span>
+            </label>
+            <label class="toggle-row" style="margin-bottom:8px;">
+              <input type="checkbox" id="chkCastAttachedDevices" />
+              <span>🎧 Attached Devices (Bluetooth / External)</span>
+            </label>
+            <div class="hint" style="margin-bottom:6px;">Select attached Bluetooth / HDMI / USB audio devices:</div>
+            <div id="castAudioDevicesList" class="list-stack" style="margin-bottom:8px;"></div>
+            <div class="input-row">
+              <button class="btn secondary small" id="btnCastRefreshAudio" style="flex:1;">Refresh Audio/BT</button>
+              <button class="btn secondary small" id="btnOpenBtSettings" style="flex:1;">Pair BT Device</button>
+            </div>
+            <div class="form-group">
+              <label>PC / Attached Volume: <span id="lblCastVol">100%</span></label>
+              <input type="range" id="rngCastVol" min="0" max="200" value="100" style="width:100%" />
+            </div>
+            <button class="btn secondary small" id="btnCastMute" style="width:100%;margin-bottom:14px;">PC Sound: ON</button>
+
+            <div class="card-title">Control Phone (Mouse + PC Keys)</div>
+            <p class="hint">Click/drag/scroll or type directly on the phone stream! Works over Wi-Fi (Accessibility) or USB (ADB).</p>
+            <div class="btn-grid-3">
+              <button class="btn secondary small" data-phone-nav="back" data-adb-key="4">Back</button>
+              <button class="btn secondary small" data-phone-nav="home" data-adb-key="3">Home</button>
+              <button class="btn secondary small" data-phone-nav="recents" data-adb-key="187">Recents</button>
+              <button class="btn secondary small" data-adb-key="24">Vol +</button>
+              <button class="btn secondary small" data-adb-key="25">Vol −</button>
+              <button class="btn secondary small" data-phone-nav="notifications" data-adb-key="83">Notifs</button>
+            </div>
+            <div class="input-row">
+              <input type="text" id="adbTypeInput" placeholder="Type text to phone..." />
+              <button class="btn primary small" id="btnAdbType">Send</button>
+            </div>
+            <button class="btn secondary small" id="btnEnableWifiAdb" style="width:100%;margin-bottom:8px;">Enable Wireless Phone Control (ADB Wi-Fi)</button>
+            <div class="hint" id="castAdbHint">Click phone view to use PC keyboard &amp; mouse.</div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- PHONE MIC & STEREO AUDIO ROUTER TAB -->
+      <section class="tab-panel" id="tab-audio">
+        <header class="panel-header">
+          <div>
+            <h1>Phone Mic &amp; Stereo Audio Router</h1>
+            <p>Use your phone as a live stereo megaphone on PC/Bluetooth speakers and/or replace your Windows Microphone.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn secondary" id="btnRefreshAudioDevs">Refresh Audio / BT</button>
+            <button class="btn secondary" id="btnAudioOpenBt">Bluetooth Devices</button>
+            <button class="btn primary" id="btnGetVbCable">Get VB-Cable (Virtual Mic)</button>
+          </div>
+        </header>
+
+        <div class="card">
+          <div class="card-title">Live Phone Mic Input Level</div>
+          <div class="bar" style="height:14px;">
+            <div id="micLevelBar" class="bar-fill" style="background:linear-gradient(90deg,#22c55e,#38bdf8);"></div>
+          </div>
+          <div class="hint" id="micStreamHint">Tap <strong>Phone Mic → PC / BT Speaker</strong> in OmniLink Mobile to begin streaming.</div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">1. System / Bluetooth Speaker (Stereo Output)</div>
+            <label class="toggle-row" style="margin-bottom:12px;">
+              <input type="checkbox" id="chkSpeakerOutput" checked />
+              <span>Enable Stereo Speaker Output</span>
+            </label>
+            <div class="form-group">
+              <label>Primary Speaker / Bluetooth Device (or check multiple in Phone Cast tab)</label>
+              <select id="selSpeakerOut"></select>
+            </div>
+            <label class="toggle-row" style="margin-bottom:10px;">
+              <input type="checkbox" id="chkAllAudioDevices" />
+              <span>Play on EVERY connected Speaker &amp; Bluetooth device at once</span>
+            </label>
+            <div class="form-group">
+              <label>Speaker Volume Boost: <span id="lblSpeakerVol">100%</span></label>
+              <input type="range" id="rngSpeakerVol" min="0" max="250" value="100" style="width:100%" />
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" id="chkStereoCompressor" checked />
+              <span>Stereo Voice Clarity &amp; Anti-Clip Compressor</span>
+            </label>
+          </div>
+
+          <div class="card">
+            <div class="card-title">2. Windows Virtual Microphone (VB-Cable)</div>
+            <div class="sub-banner" id="vbCableStatus">Checking for VB-Audio Virtual Cable...</div>
+            <label class="toggle-row" style="margin-bottom:12px;">
+              <input type="checkbox" id="chkVirtualMicOutput" />
+              <span>Route Phone Mic into Virtual Mic Driver</span>
+            </label>
+            <div class="form-group">
+              <label>Virtual Audio Cable Input Device</label>
+              <select id="selVirtualMicOut"></select>
+            </div>
+            <div class="hint">
+              To replace your Windows Mic in Discord, Zoom, Meet, or Games:<br />
+              1. Install free <strong>VB-Audio Virtual Cable</strong> and click <em>Refresh Audio Devices</em>.<br />
+              2. Select <strong>CABLE Input</strong> above and turn on routing.<br />
+              3. Pick <strong>CABLE Output</strong> as your Microphone in Windows Sound Settings.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- APP LAUNCHER DOCK TAB -->
+      <section class="tab-panel" id="tab-apps">
+        <header class="panel-header">
+          <div>
+            <h1>App Launcher Dock</h1>
+            <p>Add any Windows application, game, or website here to launch it in 1 tap from your phone.</p>
+          </div>
+        </header>
+
+        <div class="card">
+          <div class="card-title">Add Custom Application to Phone Dock</div>
+          <div class="grid-3-compact">
+            <input type="text" id="inpAppIcon" value="🚀" placeholder="Icon" />
+            <input type="text" id="inpAppName" placeholder="App Name (e.g. Photoshop)" />
+            <div class="input-row" style="margin:0;">
+              <input type="text" id="inpAppCmd" placeholder="Path to .exe, command, or URL" />
+              <button class="btn secondary small" id="btnBrowseExe">Browse</button>
+              <button class="btn primary small" id="btnAddDockApp">Add</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Active Dock Apps (Synced to Phone)</div>
+          <div id="appDockGrid" class="bindings-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIRTUAL GAMEPAD TAB -->
+      <section class="tab-panel" id="tab-gamepad">
+        <header class="panel-header">
+          <div>
+            <h1>PSP / Xbox 360 / Virtual Gamepad</h1>
+            <p>Supports true Xbox 360 (ViGEmBus) AND instant driverless Keyboard/Mouse profiles for emulators &amp; PC games.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn secondary" id="btnCheckGamepad">Recheck Driver</button>
+            <button class="btn secondary" id="btnInstallVgamepad">Install vgamepad (pip)</button>
+            <button class="btn primary" id="btnDownloadVigem">Get ViGEmBus Driver</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Controller Backend &amp; Profile</div>
+            <div class="form-group">
+              <label>Input Backend Mode</label>
+              <select id="selGamepadMode">
+                <option value="auto">Auto (Xbox 360 ViGEmBus if ready, else Keyboard/Mouse)</option>
+                <option value="vigem">Force True Xbox 360 (ViGEmBus XInput)</option>
+                <option value="ds4">Force Sony DualShock 4 / PS4 (ViGEmBus)</option>
+                <option value="keyboard">Force Keyboard / Mouse Mapper (Universal / No Driver)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Keyboard / Emulator Profile</label>
+              <select id="selGamepadProfile">
+                <option value="ppsspp">PSP (PPSSPP Default Keys)</option>
+                <option value="wasd_shooter">PC Gaming (WASD + Mouse Look)</option>
+                <option value="racing">Racing / Driving (Arrows + Space/Shift)</option>
+              </select>
+            </div>
+            <div class="status-grid">
+              <div class="stat-chip">
+                <span>Active Backend</span>
+                <strong id="gpBackendStatus">Keyboard Mapper</strong>
+              </div>
+              <div class="stat-chip">
+                <span>ViGEmBus Driver</span>
+                <strong id="gpDriverStatus">Checking...</strong>
+              </div>
+              <div class="stat-chip">
+                <span>Python vgamepad</span>
+                <strong id="gpPkgStatus">Checking...</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Live Controller Telemetry</div>
+            <div class="telemetry-wrap">
+              <div class="stick-box">
+                <div>Left Stick</div>
+                <canvas id="canvasStickL" width="110" height="110"></canvas>
+                <div class="mono" id="valStickL">0.00, 0.00</div>
+              </div>
+              <div class="stick-box">
+                <div>Right Stick</div>
+                <canvas id="canvasStickR" width="110" height="110"></canvas>
+                <div class="mono" id="valStickR">0.00, 0.00</div>
+              </div>
+              <div class="triggers-box">
+                <div>LT: <span id="valLT" class="mono">0%</span></div>
+                <div class="bar"><div id="barLT" class="bar-fill"></div></div>
+                <div>RT: <span id="valRT" class="mono">0%</span></div>
+                <div class="bar"><div id="barRT" class="bar-fill"></div></div>
+                <div class="pressed-label">Pressed Buttons:</div>
+                <div id="gpPressedBadges" class="badge-wrap"><span class="muted">None</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Key Mapping Editor (Active Keyboard Profile)</div>
+          <div id="bindingsGrid" class="bindings-grid"></div>
+        </div>
+      </section>
+
+      <!-- FILES & CLIPBOARD TAB -->
+      <section class="tab-panel" id="tab-files">
+        <header class="panel-header">
+          <div>
+            <h1>File Transfer &amp; Clipboard Sync</h1>
+            <p>Drag &amp; drop files to push to your phone, or receive files directly into Documents/OmniLink Received.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn secondary" id="btnOpenReceiveDir">Open Received Folder</button>
+            <button class="btn primary" id="btnSendFiles">Send File(s) to Phone</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Drop Files to Send to Phone</div>
+            <div id="dropZone" class="drop-zone">
+              <div class="drop-icon">📂</div>
+              <div>Drag &amp; drop files here or click <strong>Send File(s) to Phone</strong></div>
+              <div class="hint" id="receiveDirHint"></div>
+            </div>
+            <div id="transfersList" class="list-stack" style="margin-top: 14px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Live Bidirectional Clipboard</div>
+            <label class="toggle-row" style="margin-bottom:8px;">
+              <input type="checkbox" id="chkAutoClipboard" />
+              <span>Auto-sync Windows clipboard to phone (off by default to avoid Android paste alerts)</span>
+            </label>
+            <textarea id="clipboardBox" rows="8" placeholder="Paste or type text here to push immediately to Android clipboard..."></textarea>
+            <div style="margin-top: 10px; display: flex; justify-content: flex-end;">
+              <button class="btn primary" id="btnPushClipboard">Sync to Phone Clipboard</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS & LOGS TAB -->
+      <section class="tab-panel" id="tab-settings">
+        <header class="panel-header">
+          <div>
+            <h1>Remote Stream Settings &amp; Activity Log</h1>
+            <p>Configure default Remote Desktop quality, monitor selection, and view live diagnostics.</p>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">Remote Desktop Stream Defaults</div>
+            <div class="form-group">
+              <label>Target Monitor</label>
+              <select id="selMonitor"></select>
+            </div>
+            <div class="form-group">
+              <label>Frame Rate (FPS)</label>
+              <select id="selFps">
+                <option value="15">15 FPS (Battery Saver)</option>
+                <option value="24" selected>24 FPS (Balanced)</option>
+                <option value="30">30 FPS (Smooth)</option>
+                <option value="45">45 FPS (Ultra)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Max Stream Width</label>
+              <select id="selMaxWidth">
+                <option value="960">960 px (Fastest)</option>
+                <option value="1280" selected>1280 px (720p HD)</option>
+                <option value="1920">1920 px (1080p Full HD)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>JPEG Quality</label>
+              <select id="selQuality">
+                <option value="0.45">Low Bandwidth (45%)</option>
+                <option value="0.65" selected>Balanced (65%)</option>
+                <option value="0.85">Crisp Text (85%)</option>
+              </select>
+            </div>
+            <button class="btn primary" id="btnApplyStreamConfig">Apply Stream Settings</button>
+            <label class="toggle-row" style="margin-top:14px;">
+              <input type="checkbox" id="chkMinimizeTray" checked />
+              <span>Keep running in System Tray when closed/minimized</span>
+            </label>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Event &amp; Connection Log</div>
+            <div id="logBox" class="log-box"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

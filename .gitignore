@@ -1,0 +1,23 @@
+# Node / Electron
+node_modules/
+npm-debug.log*
+dist/
+
+# Android / Gradle
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+*.iml
+.idea/
+
+# Keystores & compiled APKs (keep secrets & large binaries out of Git)
+*.jks
+*.keystore
+*.apk
+
+# OS / Temp / IDE
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

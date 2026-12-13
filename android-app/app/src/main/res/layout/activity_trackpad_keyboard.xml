@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/tpRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_dark">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="8dp"
+        android:paddingBottom="8dp">
+
+        <!-- Slim Notch-Safe Top Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingVertical="4dp">
+
+            <Button
+                android:id="@+id/btnTpBack"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="← Back"
+                android:textColor="@color/accent"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvActivePageTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="Mouse Pad"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnTpApps"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="Deck"
+                android:textColor="@color/accent"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- PAGE 1: MOUSE PAGE (Slightly shorter trackpad + raised comfortable click buttons) -->
+        <LinearLayout
+            android:id="@+id/mouseModeContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="visible">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_glass"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="4dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Mouse Sens"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11sp" />
+
+                <SeekBar
+                    android:id="@+id/sbSensitivity"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="47"
+                    android:progress="15" />
+
+                <TextView
+                    android:id="@+id/tvSensitivityVal"
+                    android:layout_width="40dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:text="1.8x"
+                    android:textColor="@color/accent"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.omnilink.mobile.ui.TrackpadView
+                android:id="@+id/trackpadView"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="8dp"
+                android:layout_weight="1" />
+
+            <!-- Click Buttons raised comfortably above bottom edge & radial orb -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="72dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnMouseLeft"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="2"
+                    android:text="Left Click"
+                    android:textAllCaps="false" />
+
+                <Space
+                    android:layout_width="6dp"
+                    android:layout_height="0dp" />
+
+                <Button
+                    android:id="@+id/btnMouseMiddle"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:text="Mid"
+                    android:textAllCaps="false" />
+
+                <Space
+                    android:layout_width="6dp"
+                    android:layout_height="0dp" />
+
+                <Button
+                    android:id="@+id/btnMouseRight"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="2"
+                    android:text="Right Click"
+                    android:textAllCaps="false" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- PAGE 2: FULL-SCREEN GLASS KEYBOARD PAGE (No sensitivity bar, large glass keys) -->
+        <LinearLayout
+            android:id="@+id/keyboardModeContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="4dp">
+
+                <EditText
+                    android:id="@+id/etTpText"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:hint="Quick paste / voice text to PC..."
+                    android:imeOptions="actionSend"
+                    android:inputType="text"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_muted"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnTpSendText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:text="Send"
+                    android:textAllCaps="false"
+                    android:textSize="12sp" />
+
+                <ToggleButton
+                    android:id="@+id/tbMouseOverKb"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:checked="true"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="8dp"
+                    android:textAllCaps="false"
+                    android:textOff="Drag: Off"
+                    android:textOn="Drag: Mouse"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <com.omnilink.mobile.ui.KeyboardInterceptLayout
+                android:id="@+id/pcKeyboardContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginBottom="64dp"
+                android:layout_weight="1"
+                android:background="#090F22"
+                android:orientation="vertical"
+                android:padding="2dp" />
+        </LinearLayout>
+
+        <!-- PAGE 3: AIR MOUSE STUDIO PAGE -->
+        <LinearLayout
+            android:id="@+id/airModeContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAirToggleHero"
+                android:layout_width="match_parent"
+                android:layout_height="96dp"
+                android:text="✨ AIR MOUSE: OFF\nTap to Enable Motion Pointer"
+                android:textAllCaps="false"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                app:cornerRadius="22dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_hero_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Air Mouse Sensitivity"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvAirSensVal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="2.0x"
+                        android:textColor="@color/accent"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <SeekBar
+                    android:id="@+id/sbAirSensitivity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:max="46"
+                    android:progress="16" />
+
+                <CheckBox
+                    android:id="@+id/chkAirInvertY"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Invert Vertical Pitch"
+                    android:textColor="@color/text_muted" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="70dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnAirLeftClick"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:text="Left Click\n(Hold to Drag)"
+                    android:textAllCaps="false"
+                    android:textSize="14sp" />
+
+                <Space
+                    android:layout_width="10dp"
+                    android:layout_height="0dp" />
+
+                <Button
+                    android:id="@+id/btnAirRightClick"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:text="Right Click"
+                    android:textAllCaps="false"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 360-Degree Press-Hold-and-Slide Radial Wheel Overlay -->
+    <com.omnilink.mobile.ui.RadialWheelView
+        android:id="@+id/radialWheelView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!-- Draggable Dual-Zone Setting Capsule [⋮⋮ Move | ⚙ Options] -->
+    <LinearLayout
+        android:id="@+id/tpSettingCapsule"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_floating_capsule"
+        android:elevation="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp">
+
+        <TextView
+            android:id="@+id/btnTpDragHandle"
+            android:layout_width="38dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:text="⋮⋮"
+            android:textColor="#94A3B8"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="22dp"
+            android:background="#4438BDF8" />
+
+        <TextView
+            android:id="@+id/btnTpOrbTrigger"
+            android:layout_width="44dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:text="⚙"
+            android:textColor="#38BDF8"
+            android:textSize="21sp" />
+    </LinearLayout>
+
+</FrameLayout>
