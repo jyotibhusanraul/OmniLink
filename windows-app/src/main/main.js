@@ -458,6 +458,7 @@ function setupWebSocketServer() {
     ws.on('close', () => {
       clients.delete(id);
       if (gamepadManager) gamepadManager.releaseAllInputs();
+      if (win32Input) win32Input.releaseAllMouseButtons();
       emitLog('info', `Disconnected: ${client.deviceModel} (${client.transport})`);
       updateDesktopCaptureState();
       broadcastState();

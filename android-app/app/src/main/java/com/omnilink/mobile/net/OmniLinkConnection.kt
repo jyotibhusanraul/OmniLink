@@ -457,8 +457,27 @@ object OmniLinkConnection {
         sendJson(JSONObject().put("type", "mode_change").put("mode", mode))
     }
 
+    private var pendingMouseDx = 0f
+    private var pendingMouseDy = 0f
+    private var lastMouseSendNs = 0L
+
     fun sendMouseMoveRel(dx: Float, dy: Float) {
-        sendJson(JSONObject().put("type", "mouse_move_rel").put("dx", dx).put("dy", dy))
+        synchronized(this) {
+            pendingMouseDx += dx
+            pendingMouseDy += dy
+            val nowNs = System.nanoTime()
+            // Coalesce high-rate sensor/trackpad events to ~60Hz (16ms) with backpressure guard
+            if ((nowNs - lastMouseSendNs) < 16_000_000L) return
+            val ws = webSocket ?: return
+            if (ws.queueSize() > 64_000L) return
+            val sendDx = pendingMouseDx
+            val sendDy = pendingMouseDy
+            if (kotlin.math.abs(sendDx) < 0.05f && kotlin.math.abs(sendDy) < 0.05f) return
+            pendingMouseDx = 0f
+            pendingMouseDy = 0f
+            lastMouseSendNs = nowNs
+            ws.send(JSONObject().put("type", "mouse_move_rel").put("dx", sendDx).put("dy", sendDy).toString())
+        }
     }
 
     fun sendMouseMoveAbs(nx: Float, ny: Float) {

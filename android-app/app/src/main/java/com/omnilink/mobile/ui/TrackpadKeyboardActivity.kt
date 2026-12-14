@@ -37,6 +37,7 @@ class TrackpadKeyboardActivity : AppCompatActivity(), SensorEventListener {
     private var activePage: Page = Page.MOUSE
     private var airMouseEnabled = false
     private var airInvertY = false
+    private var suppressAirUntilMs = 0L
     private var currentMouseSens = 1.8f
     private var currentAirSens = 2.0f
 
@@ -104,9 +105,9 @@ class TrackpadKeyboardActivity : AppCompatActivity(), SensorEventListener {
 
         bindHoldButton(binding.btnMouseLeft, "left")
         bindHoldButton(binding.btnMouseMiddle, "middle")
-        bindHoldButton(binding.btnMouseRight, "right")
+        bindClickButton(binding.btnMouseRight, "right")
         bindHoldButton(binding.btnAirLeftClick, "left")
-        bindHoldButton(binding.btnAirRightClick, "right")
+        bindClickButton(binding.btnAirRightClick, "right")
 
         binding.btnTpSendText.setOnClickListener { pushText() }
         binding.etTpText.setOnEditorActionListener { _, actionId, _ ->
@@ -192,10 +193,22 @@ class TrackpadKeyboardActivity : AppCompatActivity(), SensorEventListener {
     private fun bindHoldButton(btn: Button, mouseBtn: String) {
         btn.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> OmniLinkConnection.sendMouseButton(mouseBtn, "down")
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> OmniLinkConnection.sendMouseButton(mouseBtn, "up")
+                MotionEvent.ACTION_DOWN -> {
+                    suppressAirUntilMs = System.currentTimeMillis() + 90L
+                    OmniLinkConnection.sendMouseButton(mouseBtn, "down")
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    OmniLinkConnection.sendMouseButton(mouseBtn, "up")
+                }
             }
             false
+        }
+    }
+
+    private fun bindClickButton(btn: Button, mouseBtn: String) {
+        btn.setOnClickListener {
+            suppressAirUntilMs = System.currentTimeMillis() + 180L
+            OmniLinkConnection.sendMouseButton(mouseBtn, "click")
         }
     }
 
@@ -315,6 +328,7 @@ class TrackpadKeyboardActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent?) {
         if (!airMouseEnabled || event == null) return
+        if (System.currentTimeMillis() < suppressAirUntilMs) return
         val ySign = if (airInvertY) -1f else 1f
         if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
             val yaw = -event.values[2]

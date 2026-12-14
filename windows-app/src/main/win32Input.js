@@ -299,6 +299,14 @@ class Win32Input {
     }
   }
 
+  releaseAllMouseButtons() {
+    dispatchInputs([
+      makeMouseInput(0, 0, 0, MOUSEEVENTF_LEFTUP),
+      makeMouseInput(0, 0, 0, MOUSEEVENTF_RIGHTUP),
+      makeMouseInput(0, 0, 0, MOUSEEVENTF_MIDDLEUP),
+    ]);
+  }
+
   mouseScroll(deltaX = 0, deltaY = 0) {
     const inputs = [];
     if (deltaY !== 0) {

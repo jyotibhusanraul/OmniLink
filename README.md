@@ -5,7 +5,7 @@ OmniLink connects your **Android phone** and **Windows PC** over **Wi-Fi / Mobil
 ## Repository Layout
 - **`windows-app/`** (`OmniLink PC`) — Electron + Node.js + Win32 `SendInput` (`koffi`) host hub
 - **`android-app/`** (`OmniLink Mobile`) — Native Kotlin Android Gradle project
-- **`releases/`** — Ready-to-install signed Android APK (`OmniLink-Mobile-v1.1.2.apk`)
+- **`releases/`** — Ready-to-install signed Android APK (`OmniLink-Mobile-v1.1.3.apk`)
 
 ---
 
@@ -44,10 +44,10 @@ npm start
 *(If connecting over Wi-Fi/Hotspot for the first time, click **Allow Firewall (:9876 & :9877)** inside OmniLink PC.)*
 
 ### 2. Install the Android App (`OmniLink Mobile`)
-- **Direct APK**: Copy and install [`releases/OmniLink-Mobile-v1.1.2.apk`](releases/OmniLink-Mobile-v1.1.2.apk) on your Android phone, **or** open `http://<YOUR_PC_IP>:9876/update` on your phone browser once OmniLink PC is running.
+- **Direct APK**: Copy and install [`releases/OmniLink-Mobile-v1.1.3.apk`](releases/OmniLink-Mobile-v1.1.3.apk) on your Android phone, **or** open `http://<YOUR_PC_IP>:9876/update` on your phone browser once OmniLink PC is running.
 - **Or install via ADB**:
 ```powershell
-adb install -r releases/OmniLink-Mobile-v1.1.2.apk
+adb install -r releases/OmniLink-Mobile-v1.1.3.apk
 ```
 - **Or build Android from source**:
 ```powershell

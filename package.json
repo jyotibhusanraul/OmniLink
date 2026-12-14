@@ -1,6 +1,6 @@
 {
   "name": "omnilink-suite",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "description": "OmniLink - Windows & Android Remote Desktop, Trackpad/Glass Keyboard, Phone Cast, Stereo Mic/Audio, Stream Deck & Gamepad",
   "scripts": {
