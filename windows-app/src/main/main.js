@@ -293,6 +293,26 @@ function getLatestApkInfo() {
       };
     }
   }
+
+  // Fallback for fresh GitHub clones: serve prebuilt APK from /releases/
+  const releasesDir = path.resolve(__dirname, '../../../releases');
+  if (fs.existsSync(releasesDir)) {
+    const apks = fs.readdirSync(releasesDir).filter((f) => f.toLowerCase().endsWith('.apk')).sort().reverse();
+    if (apks.length > 0) {
+      const apkPath = path.join(releasesDir, apks[0]);
+      const stat = fs.statSync(apkPath);
+      const verMatch = apks[0].match(/v(\d+\.\d+\.\d+)/i);
+      return {
+        available: true,
+        filePath: apkPath,
+        fileName: apks[0],
+        versionCode: 4,
+        versionName: verMatch ? verMatch[1] : '1.1.2',
+        sizeBytes: stat.size,
+        updatedAt: stat.mtime.toISOString(),
+      };
+    }
+  }
   return { available: false, versionCode: 0, versionName: '0.0.0', sizeBytes: 0 };
 }
 

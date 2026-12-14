@@ -94,7 +94,6 @@ object OmniLinkConnection {
     var onDesktopFrame: ((OmniLinkProtocol.VideoFrame) -> Unit)? = null
     var onClipboardReceived: ((String) -> Unit)? = null
     var onTransferStatus: ((String) -> Unit)? = null
-    var onPhoneInputFromPc: ((JSONObject) -> Unit)? = null
     var onCastAudioRouteChanged: ((String) -> Unit)? = null
     var onPhoneVolumeCommand: ((enabled: Boolean, pct: Int) -> Unit)? = null
     var onUpdatePushedFromPc: ((ApkUpdateInfo) -> Unit)? = null
@@ -617,10 +616,6 @@ object OmniLinkConnection {
                         )
                         ws.close(1000, "Auth failed")
                     }
-                }
-
-                "phone_input" -> {
-                    onPhoneInputFromPc?.invoke(msg)
                 }
 
                 "cast_audio_route" -> {

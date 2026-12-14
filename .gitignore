@@ -5,16 +5,18 @@ dist/
 
 # Android / Gradle
 android-app/.gradle/
+android-app/.kotlin/
 android-app/build/
 android-app/app/build/
 android-app/local.properties
 *.iml
 .idea/
 
-# Keystores & compiled APKs (keep secrets & large binaries out of Git)
+# Keep private keystores and build APKs out of Git, except official /releases/ APK
 *.jks
 *.keystore
 *.apk
+!releases/*.apk
 
 # OS / Temp / IDE
 .vscode/

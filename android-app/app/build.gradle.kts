@@ -14,19 +14,26 @@ android {
         versionName = "1.1.2"
     }
 
+    val releaseKeystore = file("../omnilink-release.jks")
     signingConfigs {
         create("release") {
-            storeFile = file("../omnilink-release.jks")
-            storePassword = "omnilink2026"
-            keyAlias = "omnilink"
-            keyPassword = "omnilink2026"
+            if (releaseKeystore.exists()) {
+                storeFile = releaseKeystore
+                storePassword = "omnilink2026"
+                keyAlias = "omnilink"
+                keyPassword = "omnilink2026"
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (releaseKeystore.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

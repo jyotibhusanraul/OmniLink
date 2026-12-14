@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OmniLink Mobile</string>
-    <string name="accessibility_desc">Allows OmniLink PC to tap, swipe, and type on your phone screen during Phone Cast over Wi-Fi or USB.</string>
 </resources>
