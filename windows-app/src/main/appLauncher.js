@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { exec, spawn } = require('child_process');
-const { shell } = require('electron');
 
 const DEFAULT_APPS = [
   { id: 'explorer', name: 'File Explorer', icon: '📁', command: 'explorer.exe', favorite: true },
@@ -88,9 +87,9 @@ class AppLauncher {
     const cmd = appItem ? appItem.command : String(idOrCommand || '').trim();
     if (!cmd) return false;
 
-    // Protocol URIs (ms-settings:, steam://, https://)
+    // Protocol URIs (ms-settings:, steam://, https://) or local files
     if (/^[a-zA-Z0-9+-]+:/.test(cmd) && !/^[a-zA-Z]:\\/.test(cmd)) {
-      shell.openExternal(cmd).catch(() => {});
+      exec(`start "" "${cmd.replace(/"/g, '')}"`, { windowsHide: true }, () => {});
       return true;
     }
 
@@ -100,7 +99,7 @@ class AppLauncher {
         const child = spawn(cmd, [], { detached: true, stdio: 'ignore', windowsHide: false });
         child.unref();
       } else {
-        shell.openPath(cmd);
+        exec(`start "" "${cmd.replace(/"/g, '')}"`, { windowsHide: true }, () => {});
       }
       return true;
     }
