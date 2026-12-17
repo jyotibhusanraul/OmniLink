@@ -5,7 +5,7 @@ OmniLink connects your **Android phone** and **Windows PC** over **Wi-Fi / Mobil
 ## Repository Layout
 - **`windows-app/`** (`OmniLink PC`) — Electron + Node.js + Win32 `SendInput` (`koffi`) host hub
 - **`android-app/`** (`OmniLink Mobile`) — Native Kotlin Android Gradle project
-- **`releases/`** — Ready-to-install signed Android APK (`OmniLink-Mobile-v1.1.3.apk`)
+- **`releases/`** — Ready-to-install signed Android APK (`OmniLink-Mobile-v1.2.0.apk`)
 
 ---
 

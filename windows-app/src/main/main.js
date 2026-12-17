@@ -6,9 +6,11 @@ const { fork } = require('child_process');
 
 let mainWindow = null;
 let captureWindow = null;
+let castWindow = null;
 let tray = null;
 let isQuitting = false;
 let worker = null;
+let lastCastWindowOrientation = null;
 
 const pendingRpc = new Map();
 let nextRpcId = 1;
@@ -193,6 +195,10 @@ function startWorker() {
         updateCaptureState(payload);
         break;
 
+      case 'cast-lifecycle':
+        handleCastLifecycle(payload);
+        break;
+
       case 'clipboard-write':
         lastClipboardText = payload.text;
         clipboard.writeText(payload.text);
@@ -326,6 +332,74 @@ function createWindows() {
   captureWindow.loadFile(path.join(__dirname, '../capture/capture.html'));
 }
 
+function computeCastWindowBounds(phoneW, phoneH) {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const sidebarW = 285;
+  const headerH = 56;
+  const isLandscape = phoneW > phoneH;
+
+  let winW;
+  let winH;
+  if (isLandscape) {
+    winW = Math.min(Math.round(wa.width * 0.90), Math.max(960, Math.round(wa.height * 0.72 * (phoneW / Math.max(1, phoneH))) + sidebarW));
+    winH = Math.min(Math.round(wa.height * 0.88), Math.round((winW - sidebarW) * (phoneH / Math.max(1, phoneW))) + headerH);
+  } else {
+    winH = Math.round(wa.height * 0.90);
+    const canvasW = Math.round((winH - headerH) * (phoneW / Math.max(1, phoneH)));
+    winW = Math.min(Math.round(wa.width * 0.92), Math.max(540, canvasW + sidebarW));
+  }
+
+  const x = wa.x + Math.max(0, Math.round((wa.width - winW) / 2));
+  const y = wa.y + Math.max(0, Math.round((wa.height - winH) / 2));
+  return { x, y, width: winW, height: winH };
+}
+
+function handleCastLifecycle(info) {
+  if (!info || !info.active) {
+    lastCastWindowOrientation = null;
+    if (castWindow && !castWindow.isDestroyed()) {
+      castWindow.close();
+    }
+    return;
+  }
+
+  const w = info.width || 480;
+  const h = info.height || 840;
+  const isLandscape = w > h;
+  const bounds = computeCastWindowBounds(w, h);
+
+  if (!castWindow || castWindow.isDestroyed()) {
+    lastCastWindowOrientation = isLandscape;
+    castWindow = new BrowserWindow({
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      minWidth: 520,
+      minHeight: 460,
+      backgroundColor: '#060913',
+      title: 'OmniLink Phone View — Live Control & Cast',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+      },
+    });
+    castWindow.setMenuBarVisibility(false);
+    castWindow.loadFile(path.join(__dirname, '../renderer/castWindow.html'));
+    castWindow.on('closed', () => {
+      castWindow = null;
+      lastCastWindowOrientation = null;
+    });
+  } else if (lastCastWindowOrientation !== isLandscape) {
+    lastCastWindowOrientation = isLandscape;
+    if (!castWindow.isFullScreen()) {
+      castWindow.setBounds(bounds, true);
+    }
+  }
+}
+
 function registerIpc() {
   ipcMain.on('captured-screen-frame', (_, frame) => {
     if (worker && worker.connected) {
@@ -366,6 +440,10 @@ function registerIpc() {
     'refresh-adb',
     'setup-adb-reverse',
     'enable-wireless-adb',
+    'pair-wireless-adb',
+    'connect-wireless-adb',
+    'set-cast-config',
+    'stop-phone-cast',
     'disconnect-client',
     'send-file-path',
     'set-gamepad-mode',
@@ -418,6 +496,11 @@ function registerIpc() {
       filters: [{ name: 'Applications & Files', extensions: ['exe', 'lnk', 'bat', 'cmd', '*'] }],
     });
     return res.canceled ? '' : res.filePaths[0] || '';
+  });
+
+  ipcMain.handle('open-cast-window', () => {
+    handleCastLifecycle({ active: true, width: 480, height: 840 });
+    return true;
   });
 
   ipcMain.handle('open-receive-dir', () => shell.openPath(receiveDir));

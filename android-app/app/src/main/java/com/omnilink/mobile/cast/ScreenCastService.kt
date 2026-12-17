@@ -2,10 +2,13 @@ package com.omnilink.mobile.cast
 
 import android.Manifest
 import android.app.*
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -23,10 +26,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
+import android.view.Surface
+import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.omnilink.mobile.net.OmniLinkConnection
 import com.omnilink.mobile.net.OmniLinkProtocol
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
@@ -50,6 +57,7 @@ class ScreenCastService : Service() {
     private var imageReader: ImageReader? = null
     private var workerThread: HandlerThread? = null
     private var workerHandler: Handler? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private var audioRecord: AudioRecord? = null
     @Volatile
@@ -58,13 +66,55 @@ class ScreenCastService : Service() {
     private var streamAudioToPc = true
     private var savedPhoneVolume: Int = -1
 
+    @Volatile
     private var lastFrameSentMs = 0L
-    private var minIntervalMs = 45L
-    private var jpegQuality = 65
-    private var castWidth = 720
-    private var castHeight = 1280
+    @Volatile
+    private var minIntervalMs = 33L // ~30 FPS default
+    @Volatile
+    private var jpegQuality = 60
+    @Volatile
+    private var targetMaxDim = 840
+
+    private var castWidth = 480
+    private var castHeight = 840
+    private var currentRotation = 0
+
+    // Reusable allocations to eliminate GC stalls during 30-45 FPS casting
+    private var reusableBitmap: Bitmap? = null
+    private var reusableCropBitmap: Bitmap? = null
+    private val reusableBaos = ByteArrayOutputStream(65536)
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    OmniLinkConnection.sendJson(
+                        JSONObject().put("type", "cast_screen_state").put("screenOn", false)
+                    )
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    OmniLinkConnection.sendJson(
+                        JSONObject().put("type", "cast_screen_state").put("screenOn", true)
+                    )
+                }
+            }
+        }
+    }
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            checkOrientationResize()
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        checkOrientationResize()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -77,12 +127,14 @@ class ScreenCastService : Service() {
             val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
             @Suppress("DEPRECATION")
             val data: Intent? = intent.getParcelableExtra(EXTRA_DATA)
-            val fps = intent.getIntExtra(EXTRA_FPS, 22).coerceIn(8, 35)
-            val audioSource = intent.getStringExtra(EXTRA_AUDIO_SOURCE) ?: "none"
-            jpegQuality = intent.getIntExtra(EXTRA_QUALITY, 65).coerceIn(30, 90)
+            val fps = intent.getIntExtra(EXTRA_FPS, 30).coerceIn(10, 45)
+            val audioSource = intent.getStringExtra(EXTRA_AUDIO_SOURCE) ?: "internal"
+            jpegQuality = intent.getIntExtra(EXTRA_QUALITY, 60).coerceIn(30, 90)
             minIntervalMs = (1000L / fps)
 
             startForegroundNotification(audioSource)
+            acquireCastWakeLock()
+
             if (data != null && resultCode == Activity.RESULT_OK) {
                 startProjection(resultCode, data, audioSource)
             } else {
@@ -90,6 +142,19 @@ class ScreenCastService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun acquireCastWakeLock() {
+        try {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OmniLink::ScreenCast").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun startForegroundNotification(audioSource: String) {
@@ -108,8 +173,8 @@ class ScreenCastService : Service() {
         )
 
         val audioDesc = when (audioSource) {
-            "internal" -> " + Internal Audio"
-            "mic" -> " + Mic Audio"
+            "internal" -> " + Audio"
+            "mic" -> " + Mic"
             else -> ""
         }
 
@@ -128,18 +193,146 @@ class ScreenCastService : Service() {
         }
     }
 
+    private fun computeTargetDimensions(): Pair<Int, Int> {
+        val metrics = resources.displayMetrics
+        val srcW = metrics.widthPixels.coerceAtLeast(320)
+        val srcH = metrics.heightPixels.coerceAtLeast(320)
+        val scale = minOf(1f, targetMaxDim.toFloat() / maxOf(srcW, srcH))
+        // Keep even dimensions for cleaner scaling/codecs
+        val w = ((srcW * scale).roundToInt() and 1.inv()).coerceAtLeast(240)
+        val h = ((srcH * scale).roundToInt() and 1.inv()).coerceAtLeast(240)
+        return w to h
+    }
+
+    private fun getRotationIndex(): Int {
+        return try {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            @Suppress("DEPRECATION")
+            when (wm.defaultDisplay.rotation) {
+                Surface.ROTATION_90 -> 90
+                Surface.ROTATION_180 -> 180
+                Surface.ROTATION_270 -> 270
+                else -> 0
+            }
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    private fun checkOrientationResize() {
+        val handler = workerHandler ?: return
+        handler.post {
+            val (newW, newH) = computeTargetDimensions()
+            currentRotation = getRotationIndex()
+            if (newW == castWidth && newH == castHeight) return@post
+            castWidth = newW
+            castHeight = newH
+            rebuildSurfacePipeline()
+        }
+    }
+
+    private fun rebuildSurfacePipeline() {
+        val proj = mediaProjection ?: return
+        val handler = workerHandler ?: return
+
+        try {
+            virtualDisplay?.release()
+        } catch (_: Exception) {
+        }
+        try {
+            imageReader?.close()
+        } catch (_: Exception) {
+        }
+        reusableBitmap?.recycle()
+        reusableBitmap = null
+        reusableCropBitmap?.recycle()
+        reusableCropBitmap = null
+
+        val metrics = resources.displayMetrics
+        imageReader = ImageReader.newInstance(castWidth, castHeight, PixelFormat.RGBA_8888, 2).apply {
+            setOnImageAvailableListener({ reader ->
+                val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    val now = System.currentTimeMillis()
+                    if (now - lastFrameSentMs < minIntervalMs || !OmniLinkConnection.isConnected()) {
+                        return@setOnImageAvailableListener
+                    }
+                    // Skip frame if socket send queue is already busy -> keeps latency near zero
+                    if (OmniLinkConnection.getQueueSize() > 150_000L) {
+                        return@setOnImageAvailableListener
+                    }
+
+                    val plane = img.planes[0]
+                    val buffer = plane.buffer
+                    val pixelStride = plane.pixelStride
+                    val rowStride = plane.rowStride
+                    val rowPadding = rowStride - pixelStride * castWidth
+                    val paddedWidth = castWidth + rowPadding / pixelStride
+
+                    var bmp = reusableBitmap
+                    if (bmp == null || bmp.isRecycled || bmp.width != paddedWidth || bmp.height != castHeight) {
+                        bmp?.recycle()
+                        bmp = Bitmap.createBitmap(paddedWidth, castHeight, Bitmap.Config.ARGB_8888)
+                        reusableBitmap = bmp
+                    }
+                    bmp.copyPixelsFromBuffer(buffer)
+
+                    val encodeBmp = if (rowPadding > 0) {
+                        var crop = reusableCropBitmap
+                        if (crop == null || crop.isRecycled || crop.width != castWidth || crop.height != castHeight) {
+                            crop?.recycle()
+                            crop = Bitmap.createBitmap(castWidth, castHeight, Bitmap.Config.ARGB_8888)
+                            reusableCropBitmap = crop
+                        }
+                        val canvas = android.graphics.Canvas(crop)
+                        canvas.drawBitmap(bmp, 0f, 0f, null)
+                        crop
+                    } else {
+                        bmp
+                    }
+
+                    reusableBaos.reset()
+                    encodeBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, reusableBaos)
+                    val jpegBytes = reusableBaos.toByteArray()
+
+                    val packet = OmniLinkProtocol.encodeVideoFrame(
+                        OmniLinkProtocol.TAG_PHONE_CAST,
+                        castWidth,
+                        castHeight,
+                        0,
+                        jpegBytes
+                    )
+                    if (OmniLinkConnection.sendCastFrameBinary(packet)) {
+                        lastFrameSentMs = now
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    img.close()
+                }
+            }, handler)
+        }
+
+        virtualDisplay = proj.createVirtualDisplay(
+            "OmniLinkPhoneCast",
+            castWidth,
+            castHeight,
+            metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader!!.surface,
+            null,
+            handler
+        )
+    }
+
     private fun startProjection(resultCode: Int, data: Intent, audioSource: String) {
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val proj = mpm.getMediaProjection(resultCode, data) ?: return
         mediaProjection = proj
 
-        val metrics = resources.displayMetrics
-        val srcW = metrics.widthPixels
-        val srcH = metrics.heightPixels
-        val maxDim = 960f
-        val scale = minOf(1f, maxDim / maxOf(srcW, srcH))
-        castWidth = (srcW * scale).roundToInt().coerceAtLeast(360)
-        castHeight = (srcH * scale).roundToInt().coerceAtLeast(360)
+        val (w, h) = computeTargetDimensions()
+        castWidth = w
+        castHeight = h
+        currentRotation = getRotationIndex()
 
         workerThread = HandlerThread("OmniLinkCast").apply { start() }
         workerHandler = Handler(workerThread!!.looper)
@@ -151,63 +344,17 @@ class ScreenCastService : Service() {
             }
         }, workerHandler)
 
-        imageReader = ImageReader.newInstance(castWidth, castHeight, PixelFormat.RGBA_8888, 2).apply {
-            setOnImageAvailableListener({ reader ->
-                val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try {
-                    val now = System.currentTimeMillis()
-                    if (now - lastFrameSentMs < minIntervalMs || !OmniLinkConnection.isConnected()) {
-                        return@setOnImageAvailableListener
-                    }
-                    val plane = img.planes[0]
-                    val buffer = plane.buffer
-                    val pixelStride = plane.pixelStride
-                    val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * castWidth
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        dm.registerDisplayListener(displayListener, workerHandler)
 
-                    val bmp = Bitmap.createBitmap(
-                        castWidth + rowPadding / pixelStride,
-                        castHeight,
-                        Bitmap.Config.ARGB_8888
-                    )
-                    bmp.copyPixelsFromBuffer(buffer)
-                    val cropped = if (rowPadding > 0) {
-                        Bitmap.createBitmap(bmp, 0, 0, castWidth, castHeight).also { bmp.recycle() }
-                    } else {
-                        bmp
-                    }
-
-                    val baos = ByteArrayOutputStream()
-                    cropped.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
-                    cropped.recycle()
-
-                    val packet = OmniLinkProtocol.encodeVideoFrame(
-                        OmniLinkProtocol.TAG_PHONE_CAST,
-                        castWidth,
-                        castHeight,
-                        0,
-                        baos.toByteArray()
-                    )
-                    if (OmniLinkConnection.sendBinary(packet)) {
-                        lastFrameSentMs = now
-                    }
-                } catch (_: Exception) {
-                } finally {
-                    img.close()
-                }
-            }, workerHandler)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
+        registerReceiver(screenReceiver, filter)
 
-        virtualDisplay = proj.createVirtualDisplay(
-            "OmniLinkPhoneCast",
-            castWidth,
-            castHeight,
-            metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader!!.surface,
-            null,
-            workerHandler
-        )
+        rebuildSurfacePipeline()
 
         if (audioSource != "none") {
             startAudioStream(proj, audioSource)
@@ -218,12 +365,31 @@ class ScreenCastService : Service() {
         OmniLinkConnection.onPhoneVolumeCommand = { enabled, pct ->
             applyPhoneSoundControl(enabled, pct)
         }
-        // Apply any audio state already configured on Windows before cast began
+        OmniLinkConnection.onCastConfigFromPc = { fps, quality, maxDim ->
+            minIntervalMs = (1000L / fps.coerceIn(10, 45))
+            jpegQuality = quality.coerceIn(30, 90)
+            val newMax = maxDim.coerceIn(480, 1280)
+            if (newMax != targetMaxDim) {
+                targetMaxDim = newMax
+                checkOrientationResize()
+            }
+        }
+        OmniLinkConnection.onStopCastFromPc = {
+            stopCast()
+            stopSelf()
+        }
+
         streamAudioToPc = OmniLinkConnection.desiredStreamToPc
         if (!OmniLinkConnection.desiredPhoneSoundEnabled || OmniLinkConnection.desiredPhoneVolumePct >= 0) {
             applyPhoneSoundControl(OmniLinkConnection.desiredPhoneSoundEnabled, OmniLinkConnection.desiredPhoneVolumePct)
         }
         OmniLinkConnection.setCastingPhone(true)
+        OmniLinkConnection.sendJson(
+            JSONObject()
+                .put("type", "cast_started")
+                .put("width", castWidth)
+                .put("height", castHeight)
+        )
     }
 
     private fun applyPhoneSoundControl(enabled: Boolean, pct: Int) {
@@ -318,6 +484,9 @@ class ScreenCastService : Service() {
         audioRunning = false
         OmniLinkConnection.onCastAudioRouteChanged = null
         OmniLinkConnection.onPhoneVolumeCommand = null
+        OmniLinkConnection.onCastConfigFromPc = null
+        OmniLinkConnection.onStopCastFromPc = null
+
         if (savedPhoneVolume >= 0) {
             val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             try {
@@ -326,6 +495,16 @@ class ScreenCastService : Service() {
             } catch (_: Exception) {
             }
             savedPhoneVolume = -1
+        }
+
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            dm.unregisterDisplayListener(displayListener)
+        } catch (_: Exception) {
         }
         try {
             audioRecord?.stop()
@@ -345,11 +524,20 @@ class ScreenCastService : Service() {
         } catch (_: Exception) {
         }
         imageReader = null
+        reusableBitmap?.recycle()
+        reusableBitmap = null
+        reusableCropBitmap?.recycle()
+        reusableCropBitmap = null
         try {
             mediaProjection?.stop()
         } catch (_: Exception) {
         }
         mediaProjection = null
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
         workerThread?.quitSafely()
         workerThread = null
     }

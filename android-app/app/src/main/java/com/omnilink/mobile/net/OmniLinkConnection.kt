@@ -96,6 +96,8 @@ object OmniLinkConnection {
     var onTransferStatus: ((String) -> Unit)? = null
     var onCastAudioRouteChanged: ((String) -> Unit)? = null
     var onPhoneVolumeCommand: ((enabled: Boolean, pct: Int) -> Unit)? = null
+    var onCastConfigFromPc: ((fps: Int, quality: Int, maxDim: Int) -> Unit)? = null
+    var onStopCastFromPc: (() -> Unit)? = null
     var onUpdatePushedFromPc: ((ApkUpdateInfo) -> Unit)? = null
 
     @Volatile
@@ -447,9 +449,17 @@ object OmniLinkConnection {
         return ws.send(obj.toString())
     }
 
+    fun getQueueSize(): Long = webSocket?.queueSize() ?: 0L
+
     fun sendBinary(bytes: ByteArray): Boolean {
         val ws = webSocket ?: return false
         if (ws.queueSize() > 2_000_000L) return false
+        return ws.send(bytes.toByteString())
+    }
+
+    fun sendCastFrameBinary(bytes: ByteArray): Boolean {
+        val ws = webSocket ?: return false
+        if (ws.queueSize() > 160_000L) return false
         return ws.send(bytes.toByteString())
     }
 
@@ -656,6 +666,17 @@ object OmniLinkConnection {
                     desiredPhoneSoundEnabled = enabled
                     if (pct in 0..100) desiredPhoneVolumePct = pct
                     onPhoneVolumeCommand?.invoke(enabled, pct)
+                }
+
+                "cast_config" -> {
+                    val fps = msg.optInt("fps", 30)
+                    val quality = msg.optInt("quality", 62)
+                    val maxDim = msg.optInt("maxDim", 840)
+                    onCastConfigFromPc?.invoke(fps, quality, maxDim)
+                }
+
+                "stop_cast_from_pc" -> {
+                    onStopCastFromPc?.invoke()
                 }
 
                 "update_available" -> {

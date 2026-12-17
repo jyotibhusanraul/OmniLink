@@ -718,6 +718,8 @@ document.getElementById('btnCastRecord').addEventListener('click', async () => {
 });
 
 document.getElementById('btnOpenCastDir').addEventListener('click', () => window.omnilink.openCastDir());
+document.getElementById('btnOpenCastWindow').addEventListener('click', () => window.omnilink.openCastWindow());
+document.getElementById('btnStopPhoneCast').addEventListener('click', () => window.omnilink.stopPhoneCast());
 
 // Dashboard controls
 document.getElementById('btnRotatePin').addEventListener('click', () => window.omnilink.rotatePin());

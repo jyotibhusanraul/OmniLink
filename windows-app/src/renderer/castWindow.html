@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniLink Phone View — Live Control &amp; Cast</title>
+  <style>
+    :root {
+      --bg: #060913;
+      --panel: #0d1428;
+      --panel-alt: #131d38;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .cast-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .cast-header {
+      height: 56px;
+      min-height: 56px;
+      background: #0a1021;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 10px;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.7);
+      flex-shrink: 0;
+    }
+
+    .status-dot.locked {
+      background: var(--warn);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+    }
+
+    .status-dot.waiting {
+      background: var(--muted);
+      box-shadow: none;
+    }
+
+    .hud-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+
+    .btn {
+      border: 1px solid transparent;
+      background: var(--accent-strong);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+
+    .btn:hover {
+      background: #0284c7;
+    }
+
+    .btn.secondary {
+      background: var(--panel-alt);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn.secondary:hover {
+      border-color: var(--accent);
+      background: #1b284d;
+    }
+
+    .btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    .btn.danger {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn.danger:hover {
+      background: #dc2626;
+    }
+
+    .btn.danger-outline {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .btn.danger-outline.recording {
+      background: var(--danger);
+      color: #fff;
+      border-color: var(--danger);
+    }
+
+    .btn.small {
+      padding: 5px 8px;
+      font-size: 11.5px;
+    }
+
+    select.compact-select,
+    input.compact-input {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    select.compact-select:focus,
+    input.compact-input:focus {
+      border-color: var(--accent);
+    }
+
+    .cast-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 285px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .cast-body.panel-hidden {
+      grid-template-columns: 1fr 0px;
+    }
+
+    .cast-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #0e172f 0%, #050811 75%);
+      overflow: hidden;
+      padding: 10px;
+      outline: none;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .cast-stage:focus {
+      box-shadow: inset 0 0 0 2px rgba(56, 189, 248, 0.35);
+    }
+
+    #castCanvas {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      border-radius: 14px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(148, 163, 184, 0.22);
+      cursor: crosshair;
+      display: block;
+      background: #000;
+    }
+
+    .stage-overlay-msg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      pointer-events: none;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .stage-overlay-msg .card-msg {
+      background: rgba(13, 20, 40, 0.9);
+      border: 1px solid var(--border);
+      padding: 18px 22px;
+      border-radius: 14px;
+      max-width: 360px;
+      backdrop-filter: blur(8px);
+    }
+
+    .locked-banner {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      border-radius: 999px;
+      padding: 6px 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      z-index: 10;
+      font-size: 12px;
+    }
+
+    .locked-banner.visible {
+      display: flex;
+    }
+
+    .control-panel {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .cast-body.panel-hidden .control-panel {
+      display: none;
+    }
+
+    .section-card {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--accent);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .pill.ok {
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+    }
+
+    .pill.warn {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .row-inline {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .row-inline input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    label.chk-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    label.chk-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .audio-dev-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 110px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="cast-shell">
+    <header class="cast-header">
+      <div class="header-left">
+        <span class="status-dot waiting" id="castStatusDot"></span>
+        <span class="hud-badge" id="castHud">Connecting... · 0 FPS</span>
+        <select class="compact-select" id="selCastPreset" title="Stream Resolution & FPS">
+          <option value="720:30:62">720p · 30 FPS (Balanced)</option>
+          <option value="900:30:68">900p · 30 FPS (Crisp)</option>
+          <option value="540:35:55">540p · 35 FPS (Ultra Fast)</option>
+          <option value="1080:24:65">1080p · 24 FPS (HD)</option>
+        </select>
+      </div>
+      <div class="header-actions">
+        <button class="btn secondary small" id="btnCastRotate" title="Rotate 90°">Rotate</button>
+        <button class="btn secondary small" id="btnCastFullscreen" title="Fullscreen">Fullscreen</button>
+        <button class="btn secondary small" id="btnCastScreenshot" title="Save Screenshot">Screenshot</button>
+        <button class="btn danger-outline small" id="btnCastRecord" title="Record WebM">Record</button>
+        <button class="btn secondary small" id="btnTogglePanel" title="Show/Hide Controls">Panel</button>
+        <button class="btn danger small" id="btnStopCast" title="Stop Phone Cast &amp; Close Window">Stop Cast</button>
+      </div>
+    </header>
+
+    <div class="cast-body" id="castBody">
+      <main class="cast-stage" id="castStage" tabindex="0">
+        <div class="locked-banner" id="castLockedBanner">
+          <span>Phone Display OFF / Locked</span>
+          <button class="btn small" id="btnBannerWake">Wake Phone</button>
+        </div>
+
+        <canvas id="castCanvas"></canvas>
+
+        <div class="stage-overlay-msg" id="castWaitingOverlay">
+          <div class="card-msg">
+            <div style="font-weight:700; margin-bottom:6px;">Waiting for Live Phone Frames...</div>
+            <div class="hint">Connected to local zero-copy stream. If your phone screen is black on a secure lock screen, click <strong>Wake Phone</strong> in the controls.</div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="control-panel" id="controlPanel">
+        <!-- Input & Navigation -->
+        <section class="section-card">
+          <div class="section-title">
+            <span>Remote Control</span>
+            <span class="pill" id="adbStatusPill">Checking ADB...</span>
+          </div>
+
+          <div class="grid-4">
+            <button class="btn secondary small" data-phone-nav="back" title="Back (or Right-click screen)">Back</button>
+            <button class="btn secondary small" data-phone-nav="home" title="Home (or Middle-click screen)">Home</button>
+            <button class="btn secondary small" data-phone-nav="recents" title="Recent Apps">Recents</button>
+            <button class="btn secondary small" data-phone-nav="notifications" title="Notification Shade">Notif</button>
+          </div>
+
+          <div class="grid-2">
+            <button class="btn secondary small" id="btnWakePhone">Wake Screen</button>
+            <button class="btn secondary small" id="btnPowerPhone">Power / Lock</button>
+            <button class="btn secondary small" id="btnStealthDim">Stealth Dim: OFF</button>
+            <button class="btn secondary small" id="btnOpenCastDir">Captures Dir</button>
+          </div>
+
+          <div class="row-inline">
+            <input class="compact-input" id="adbTypeInput" type="text" placeholder="Send text to phone..." />
+            <button class="btn small" id="btnAdbType">Send</button>
+          </div>
+
+          <div class="hint">
+            Left click/drag: Tap &amp; Swipe · Wheel: Scroll · Right-click: Back · Middle-click: Home · Focus video to type directly with PC keyboard.
+          </div>
+        </section>
+
+        <!-- Wireless ADB Pairing -->
+        <section class="section-card">
+          <div class="section-title">
+            <span>ADB Connection (Touch Control)</span>
+          </div>
+
+          <div class="grid-2">
+            <button class="btn secondary small" id="btnSetupAdb">USB Reverse</button>
+            <button class="btn secondary small" id="btnEnableWifiAdb">USB → Wi-Fi</button>
+          </div>
+
+          <div class="hint" style="margin-top:2px;">Android 11+ Wireless Debugging (No USB needed):</div>
+          <div class="row-inline">
+            <input class="compact-input" id="inpPairAddr" type="text" placeholder="Pair IP:Port" />
+            <input class="compact-input" id="inpPairCode" type="text" placeholder="Code" style="max-width:74px;" />
+            <button class="btn secondary small" id="btnPairAdb">Pair</button>
+          </div>
+          <div class="row-inline">
+            <input class="compact-input" id="inpConnectAddr" type="text" placeholder="Connect IP:Port" />
+            <button class="btn secondary small" id="btnConnectAdb">Connect</button>
+          </div>
+          <div class="hint" id="adbActionMsg"></div>
+        </section>
+
+        <!-- Audio Output Routing -->
+        <section class="section-card">
+          <div class="section-title">
+            <span>Sound Output</span>
+            <button class="btn secondary small" id="btnCastMute">PC Sound: ON</button>
+          </div>
+
+          <label class="chk-row">
+            <span class="chk-left">
+              <input type="checkbox" id="chkCastPhoneSound" checked />
+              Phone Speaker
+            </span>
+            <span id="lblPhoneVol" class="hint">70%</span>
+          </label>
+          <input type="range" id="rngPhoneVol" min="0" max="100" value="70" />
+
+          <label class="chk-row">
+            <span class="chk-left">
+              <input type="checkbox" id="chkCastWindowsDevice" checked />
+              Windows Device
+            </span>
+            <span id="lblCastVol" class="hint">100%</span>
+          </label>
+          <input type="range" id="rngCastVol" min="0" max="150" value="100" />
+          <select class="compact-select" id="selSpeakerOut"></select>
+
+          <label class="chk-left">
+            <input type="checkbox" id="chkCastAttachedDevices" />
+            Attached Devices (BT / Multi-sink)
+          </label>
+          <div class="audio-dev-list" id="castAudioDeviceList"></div>
+
+          <div class="grid-2">
+            <button class="btn secondary small" id="btnCastRefreshAudio">Refresh Audio</button>
+            <button class="btn secondary small" id="btnOpenBtSettings">Bluetooth</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="castWindow.js"></script>
+</body>
+</html>

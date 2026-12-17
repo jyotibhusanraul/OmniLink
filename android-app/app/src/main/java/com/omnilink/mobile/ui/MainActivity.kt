@@ -85,8 +85,8 @@ class MainActivity : AppCompatActivity() {
                 action = ScreenCastService.ACTION_START
                 putExtra(ScreenCastService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCastService.EXTRA_DATA, result.data)
-                putExtra(ScreenCastService.EXTRA_FPS, 22)
-                putExtra(ScreenCastService.EXTRA_QUALITY, 65)
+                putExtra(ScreenCastService.EXTRA_FPS, 30)
+                putExtra(ScreenCastService.EXTRA_QUALITY, 60)
                 putExtra(ScreenCastService.EXTRA_AUDIO_SOURCE, pendingCastAudioSource)
             }
             ContextCompat.startForegroundService(this, svc)

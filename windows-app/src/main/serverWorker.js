@@ -42,7 +42,9 @@ let fileManager = null;
 let appLauncher = null;
 
 const clients = new Map();
+const viewerSockets = new Set();
 let nextClientId = 1;
+let lastCastAspect = { active: false, width: 0, height: 0 };
 
 let pairingPin = '482910';
 let pinRequired = true;
@@ -155,8 +157,8 @@ function getLatestApkInfo() {
         available: true,
         filePath: apkPath,
         fileName: apks[0],
-        versionCode: 5,
-        versionName: verMatch ? verMatch[1] : '1.1.3',
+        versionCode: 6,
+        versionName: verMatch ? verMatch[1] : '1.2.0',
         sizeBytes: stat.size,
         updatedAt: stat.mtime.toISOString(),
       };
@@ -301,9 +303,17 @@ function setupServer() {
   });
 
   wss.on('connection', (ws, req) => {
-    const id = nextClientId++;
     const remoteIp = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-    const isUsb = remoteIp === '127.0.0.1' || remoteIp === '::1';
+    const isLocal = remoteIp === '127.0.0.1' || remoteIp === '::1';
+    if (isLocal && (req.url || '').includes('role=viewer')) {
+      viewerSockets.add(ws);
+      ws.on('close', () => viewerSockets.delete(ws));
+      ws.on('error', () => viewerSockets.delete(ws));
+      return;
+    }
+
+    const id = nextClientId++;
+    const isUsb = isLocal;
     const client = {
       id,
       ws,
@@ -342,15 +352,31 @@ function setupServer() {
         const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
         const tag = buf[0];
         if (tag === FRAME_TAGS.PHONE_CAST) {
+          // Zero-copy raw binary relay to local pop-out Cast Window viewers
+          for (const vw of viewerSockets) {
+            if (vw.readyState === 1 && vw.bufferedAmount < 262144) {
+              vw.send(buf, { binary: true });
+            }
+          }
           const decoded = decodeVideoFrame(buf);
           if (decoded) {
-            sendToMain('phone-cast-frame', {
-              clientId: client.id,
-              width: decoded.width,
-              height: decoded.height,
-              rotation: decoded.metaByte,
-              bytes: decoded.payload.toString('base64'),
-            });
+            const wasActive = lastCastAspect.active;
+            const prevPortrait = lastCastAspect.width <= lastCastAspect.height;
+            const nowPortrait = decoded.width <= decoded.height;
+            if (!wasActive || prevPortrait !== nowPortrait || Math.abs(lastCastAspect.width - decoded.width) > 40) {
+              lastCastAspect = { active: true, width: decoded.width, height: decoded.height };
+              sendToMain('cast-lifecycle', lastCastAspect);
+            }
+            // Only send preview to mainWindow if no dedicated castWindow viewer is open
+            if (viewerSockets.size === 0) {
+              sendToMain('phone-cast-frame', {
+                clientId: client.id,
+                width: decoded.width,
+                height: decoded.height,
+                rotation: decoded.metaByte,
+                bytes: decoded.payload.toString('base64'),
+              });
+            }
           }
         } else if (tag === FRAME_TAGS.FILE_CHUNK) {
           const decoded = decodeFileChunk(buf);
@@ -358,13 +384,20 @@ function setupServer() {
             fileManager.handleChunk(decoded.transferId, decoded.payload);
           }
         } else if (tag === FRAME_TAGS.AUDIO_PCM) {
-          const decoded = decodeAudioFrame(buf);
-          if (decoded) {
-            sendToMain('phone-cast-audio', {
-              sampleRate: decoded.sampleRate,
-              channels: decoded.channels,
-              bytes: decoded.payload.toString('base64'),
-            });
+          for (const vw of viewerSockets) {
+            if (vw.readyState === 1 && vw.bufferedAmount < 262144) {
+              vw.send(buf, { binary: true });
+            }
+          }
+          if (viewerSockets.size === 0) {
+            const decoded = decodeAudioFrame(buf);
+            if (decoded) {
+              sendToMain('phone-cast-audio', {
+                sampleRate: decoded.sampleRate,
+                channels: decoded.channels,
+                bytes: decoded.payload.toString('base64'),
+              });
+            }
           }
         } else if (tag === FRAME_TAGS.GAMEPAD_STATE) {
           const gp = decodeGamepadFrame(buf);
@@ -388,6 +421,10 @@ function setupServer() {
       clients.delete(id);
       if (gamepadManager) gamepadManager.releaseAllInputs();
       if (win32Input) win32Input.releaseAllMouseButtons();
+      if (clients.size === 0 && lastCastAspect.active) {
+        lastCastAspect = { active: false, width: 0, height: 0 };
+        sendToMain('cast-lifecycle', lastCastAspect);
+      }
       emitLog('info', `Disconnected: ${client.deviceModel} (${client.transport})`);
       syncCaptureSubscriptions();
       broadcastState();
@@ -594,7 +631,22 @@ function handleClientJson(client, msg) {
       fileManager.finishIncoming(Number(msg.transferId));
       break;
 
+    case 'cast_started':
+      lastCastAspect = { active: true, width: msg.width || 480, height: msg.height || 840 };
+      sendToMain('cast-lifecycle', lastCastAspect);
+      break;
+
+    case 'cast_screen_state':
+      for (const vw of viewerSockets) {
+        if (vw.readyState === 1) {
+          vw.send(JSON.stringify({ type: 'cast_screen_state', screenOn: Boolean(msg.screenOn) }));
+        }
+      }
+      break;
+
     case 'cast_stopped':
+      lastCastAspect = { active: false, width: 0, height: 0 };
+      sendToMain('cast-lifecycle', lastCastAspect);
       sendToMain('phone-cast-frame', { stopped: true });
       break;
 
@@ -751,18 +803,57 @@ process.on('message', async (msg) => {
           case 'phone-remote-input': {
             const p = args[0];
             if (adbManager && adbManager.getActiveDevice()) {
-              if (p.kind === 'tap' && typeof p.x === 'number') adbManager.sendTap(p.x, p.y);
-              else if (p.kind === 'swipe' && typeof p.x1 === 'number') adbManager.sendSwipe(p.x1, p.y1, p.x2, p.y2, p.durationMs || 220);
-              else if (p.kind === 'text' && p.text) adbManager.sendText(p.text);
-              else if (p.kind === 'back') adbManager.sendKeyEvent(4);
-              else if (p.kind === 'home') adbManager.sendKeyEvent(3);
-              else if (p.kind === 'recents') adbManager.sendKeyEvent(187);
-              else if (p.kind === 'backspace') adbManager.sendKeyEvent(67);
-              else if (p.kind === 'enter') adbManager.sendKeyEvent(66);
+              if (p.kind === 'tap') {
+                if (p.autoWake) await adbManager.wakeScreen();
+                await adbManager.sendTap(p.x || 0, p.y || 0, p.nx, p.ny, p.castW || 0, p.castH || 0);
+              } else if (p.kind === 'swipe') {
+                await adbManager.sendSwipe(p.x1 || 0, p.y1 || 0, p.x2 || 0, p.y2 || 0, p.durationMs || 220, {
+                  nx1: p.nx1,
+                  ny1: p.ny1,
+                  nx2: p.nx2,
+                  ny2: p.ny2,
+                  castW: p.castW || 0,
+                  castH: p.castH || 0,
+                });
+              } else if (p.kind === 'text' && p.text) await adbManager.sendText(p.text);
+              else if (p.kind === 'back') await adbManager.sendKeyEvent(4);
+              else if (p.kind === 'home') await adbManager.sendKeyEvent(3);
+              else if (p.kind === 'recents') await adbManager.sendKeyEvent(187);
+              else if (p.kind === 'wake') await adbManager.wakeScreen();
+              else if (p.kind === 'power') await adbManager.sendKeyEvent(26);
+              else if (p.kind === 'backspace') await adbManager.sendKeyEvent(67);
+              else if (p.kind === 'enter') await adbManager.sendKeyEvent(66);
+              else if (p.kind === 'notifications') await adbManager.sendKeyEvent(83);
+              else if (p.kind === 'keyevent') await adbManager.sendKeyEvent(p.keyCode);
+              else if (p.kind === 'stealth_dim') await adbManager.toggleStealthDim(Boolean(p.dim));
+            }
+            out = Boolean(adbManager && adbManager.getActiveDevice());
+            break;
+          }
+          case 'pair-wireless-adb':
+            out = await adbManager.pairWireless(args[0], args[1]);
+            emitLog(out.ok ? 'info' : 'warn', out.message || out.error || 'Wireless ADB pair');
+            broadcastState();
+            break;
+          case 'connect-wireless-adb':
+            out = await adbManager.connectWireless(args[0]);
+            emitLog(out.ok ? 'info' : 'warn', out.message || out.error || 'Wireless ADB connect');
+            broadcastState();
+            break;
+          case 'set-cast-config':
+            for (const c of getAuthenticatedClients()) {
+              c.ws.send(JSON.stringify({ type: 'cast_config', ...args[0] }));
             }
             out = true;
             break;
-          }
+          case 'stop-phone-cast':
+            for (const c of getAuthenticatedClients()) {
+              c.ws.send(JSON.stringify({ type: 'stop_cast_from_pc' }));
+            }
+            lastCastAspect = { active: false, width: 0, height: 0 };
+            sendToMain('cast-lifecycle', lastCastAspect);
+            out = true;
+            break;
           case 'set-cast-audio-route': {
             const data = typeof args[0] === 'string' ? { target: args[0] } : (args[0] || {});
             for (const c of getAuthenticatedClients()) {
